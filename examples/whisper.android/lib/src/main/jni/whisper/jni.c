@@ -7,6 +7,7 @@
 #include <string.h>
 #include "whisper.h"
 #include "ggml.h"
+#include "string-util.h"
 
 #define UNUSED(x) (void)(x)
 #define TAG "JNI"
@@ -163,11 +164,13 @@ Java_com_whispercpp_whisper_WhisperLib_00024Companion_freeContext(
 
 JNIEXPORT void JNICALL
 Java_com_whispercpp_whisper_WhisperLib_00024Companion_fullTranscribe(
-        JNIEnv *env, jobject thiz, jlong context_ptr, jint num_threads, jfloatArray audio_data) {
+        JNIEnv *env, jobject thiz, jlong context_ptr, jint num_threads, jfloatArray audio_data, jstring language, jstring initial_prompt) {
     UNUSED(thiz);
     struct whisper_context *context = (struct whisper_context *) context_ptr;
     jfloat *audio_data_arr = (*env)->GetFloatArrayElements(env, audio_data, NULL);
     const jsize audio_data_length = (*env)->GetArrayLength(env, audio_data);
+    const char *language_chars  = (*env)->GetStringUTFChars(env, language, NULL);
+    const char *initial_prompt_chars = (*env)->GetStringUTFChars(env, initial_prompt, NULL);
 
     // The below adapted from the Objective-C iOS sample
     struct whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
@@ -176,11 +179,12 @@ Java_com_whispercpp_whisper_WhisperLib_00024Companion_fullTranscribe(
     params.print_timestamps = true;
     params.print_special = false;
     params.translate = false;
-    params.language = "en";
+    params.language = language_chars;
     params.n_threads = num_threads;
     params.offset_ms = 0;
     params.no_context = true;
     params.single_segment = false;
+    params.initial_prompt = initial_prompt_chars;
 
     whisper_reset_timings(context);
 
@@ -191,6 +195,8 @@ Java_com_whispercpp_whisper_WhisperLib_00024Companion_fullTranscribe(
         whisper_print_timings(context);
     }
     (*env)->ReleaseFloatArrayElements(env, audio_data, audio_data_arr, JNI_ABORT);
+    (*env)->ReleaseStringUTFChars(env, language, language_chars);
+    (*env)->ReleaseStringUTFChars(env, initial_prompt, initial_prompt_chars);
 }
 
 JNIEXPORT jint JNICALL
@@ -208,8 +214,7 @@ Java_com_whispercpp_whisper_WhisperLib_00024Companion_getTextSegment(
     UNUSED(thiz);
     struct whisper_context *context = (struct whisper_context *) context_ptr;
     const char *text = whisper_full_get_segment_text(context, index);
-    jstring string = (*env)->NewStringUTF(env, text);
-    return string;
+    return NewJStringFromUtf8(env, text);
 }
 
 JNIEXPORT jlong JNICALL
